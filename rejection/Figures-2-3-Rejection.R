@@ -1,11 +1,11 @@
-# Plot rejection rates for spatial and temporal offsets (Tables 4 and 5).
-files <- Filter(Negate(is.null), lapply(sys.frames(), function(frame) frame$ofile))
-script <- if (length(files)) tail(files, 1)[[1]] else sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
-project_dir <- if (length(script)) dirname(normalizePath(script)) else getwd()
-source(file.path(dirname(project_dir), "common", "figure-output.R"), local = TRUE)
+# 图 2–3　空间和时间系数偏移下的拒绝率。打开对应的 RStudio 项目，在末尾设置参数后点击 Source。
 
-read_rates <- function(direction, offsets, styles) {
-  rates <- read.csv(file.path(project_dir, paste0("model1-rejection-", direction, ".csv")))
+# ============================================================================
+# 读取表 4–5 的拒绝率 CSV
+# ============================================================================
+
+read_rates <- function(data_dir, direction, offsets, styles) {
+  rates <- read.csv(file.path(data_dir, paste0("model1-rejection-", direction, ".csv")))
   observed <- as.matrix(rates[styles$method])
   stopifnot(all(is.finite(observed)), all(observed >= 0 & observed <= 1),
             all(rates$shifted == direction), all(rates$n == 49 & rates$innovation == "normal"),
@@ -15,6 +15,16 @@ read_rates <- function(direction, offsets, styles) {
   counts <- table(rates$rho, rates$p, factor(rates$offset, levels = offsets))
   stopifnot(nrow(rates) == 4 * length(offsets), all(counts == 1))
   rates[order(rates$p, -rates$rho, rates$offset), ]
+}
+
+# ============================================================================
+# 绘制并导出拒绝率曲线
+# ============================================================================
+
+open_eps <- function(path, width, height, pointsize = 12) {
+  grDevices::postscript(path, width = width, height = height, pointsize = pointsize,
+                        paper = "special", horizontal = FALSE, onefile = FALSE,
+                        pagecentre = FALSE, fonts = "sans")
 }
 
 draw_rejection <- function(rates, direction, offsets, styles) {
@@ -39,7 +49,7 @@ draw_rejection <- function(rates, direction, offsets, styles) {
       lines(panel$offset, 100 * panel[[styles$method[k]]], col = styles$color[k],
             lty = styles$lty[k], lwd = line_lwd)
     }
-    # Overlay coincident markers from largest to smallest.
+    # 先画大标记，再叠画小标记，使重合点可辨。
     for (k in seq_len(nrow(styles))) {
       points(panel$offset, 100 * panel[[styles$method[k]]], col = styles$color[k],
              pch = styles$pch[k], cex = styles$cex[k], lwd = point_lwd)
@@ -56,20 +66,55 @@ draw_rejection <- function(rates, direction, offsets, styles) {
          lty = styles$lty, lwd = line_lwd)
 }
 
-save_rejection <- function(path, rates, direction, offsets, styles) {
-  open_eps(path, width = 10.8, height = 3.6)
+save_rejection <- function(path, rates, direction, offsets, styles, width, height) {
+  open_eps(path, width, height)
   on.exit(dev.off())
   draw_rejection(rates, direction, offsets, styles)
 }
 
+# ============================================================================
+# 按偏移方向绘图
+# ============================================================================
+
+plot_rejection_curves <- function(data_dir, figure_dir, directions, offsets, styles,
+                                  save_plot, show_plot, plot_width, plot_height) {
+  if (save_plot) dir.create(figure_dir, recursive = TRUE, showWarnings = FALSE)
+  for (direction in directions) {
+    rates <- read_rates(data_dir, direction, offsets, styles)
+    if (save_plot) {
+      filename <- switch(direction, lambda = "Fig-2-model1-rejection-lambda.eps",
+                         rho = "Fig-3-model1-rejection-rho.eps")
+      path <- file.path(figure_dir, filename)
+      save_rejection(path, rates, direction, offsets, styles, plot_width, plot_height)
+      message("EPS 已保存到 ", normalizePath(path))
+    }
+    if (show_plot) draw_rejection(rates, direction, offsets, styles)
+  }
+}
+
+# ============================================================================
+# 参数与执行：修改以下设置后点击 Source
+# ============================================================================
+
+project_dir <- local({
+  files <- Filter(Negate(is.null), lapply(sys.frames(), function(frame) frame$ofile))
+  script <- if (length(files)) tail(files, 1)[[1]] else
+    sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
+  if (length(script) && !file.exists(script)) script <- gsub("~+~", " ", script, fixed = TRUE)
+  if (length(script)) dirname(normalizePath(script)) else getwd()
+})
+
+data_dir <- project_dir  # 两份汇总 CSV 与 Rproj 在同一目录。
+figure_dir <- project_dir
+directions <- c("lambda", "rho")
 offsets <- c(0, 0.05, 0.10, 0.20, 0.30, 0.40)
 styles <- data.frame(method = c("EL", "PCEL1", "PCEL2"), color = c("black", "blue1", "#D55E00"),
                      lty = c("dotted", "dashed", "dashed"), pch = c(0, 2, 20), cex = c(1.45, 1.08, 0.9))
-figure_dir <- manuscript_figure_dir(project_dir)
-dir.create(figure_dir, recursive = TRUE, showWarnings = FALSE)
-for (direction in c("lambda", "rho")) {
-  rates <- read_rates(direction, offsets, styles)
-  path <- file.path(figure_dir, paste0("model1-rejection-", direction, ".eps"))
-  save_rejection(path, rates, direction, offsets, styles)
-  if (interactive()) draw_rejection(rates, direction, offsets, styles)
-}
+
+save_plot <- FALSE  # 需要导出 EPS 时改为 TRUE。
+show_plot <- interactive()
+plot_width <- 10.8  # EPS 宽、高均以英寸计。
+plot_height <- 3.6
+
+plot_rejection_curves(data_dir, figure_dir, directions, offsets, styles,
+                      save_plot, show_plot, plot_width, plot_height)

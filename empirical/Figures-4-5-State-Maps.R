@@ -1,9 +1,19 @@
+# 图 4–5。打开实证工程并点击 Source，在 Plots 窗格查看两幅州地图。
 files <- Filter(Negate(is.null), lapply(sys.frames(), function(frame) frame$ofile))
 script <- if (length(files)) tail(files, 1)[[1]] else sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
+# Rscript 在部分 R 版本中会将 --file 路径内的空格编码为 ~+~。
+if (length(script) && !file.exists(script)) script <- gsub("~+~", " ", script, fixed = TRUE)
 project_dir <- if (length(script)) dirname(normalizePath(script)) else getwd()
-source(file.path(dirname(project_dir), "common", "figure-output.R"), local = TRUE)
+
+save_map_eps <- function(path, width, height, draw) {
+  grDevices::postscript(path, width = width, height = height, pointsize = 12,
+                        paper = "special", horizontal = FALSE, onefile = FALSE,
+                        pagecentre = FALSE, fonts = "sans")
+  on.exit(grDevices::dev.off())
+  draw()
+}
+
 data_dir <- file.path(project_dir, "data")
-figure_dir <- manuscript_figure_dir(project_dir)
 
 library(sf)
 load(file.path(data_dir, "Produc.rda"))
@@ -36,9 +46,9 @@ growth <- sapply(fields, function(field) {
 })
 rownames(growth) <- states
 
-draw_network <- function(path) {
-  open_eps(path, width = 8.4, height = 3.15)
-  on.exit(dev.off())
+draw_network <- function() {
+  previous <- par(no.readonly = TRUE)
+  on.exit(par(previous))
   par(mfrow = c(1, 2), mar = c(0.25, 0.3, 1.6, 0.3))
   plot(geom, col = "white", border = "grey25", lwd = 0.65)
   title("(a) State boundaries", line = 0.25, cex.main = 1)
@@ -49,9 +59,9 @@ draw_network <- function(path) {
   title("(b) Spatial weights network", line = 0.25, cex.main = 1)
 }
 
-draw_growth <- function(path) {
-  open_eps(path, width = 9.2, height = 2.95)
-  on.exit(dev.off())
+draw_growth <- function() {
+  previous <- par(no.readonly = TRUE)
+  on.exit(par(previous))
   layout(rbind(1:3, rep(4, 3)), heights = c(4.8, 1))
   par(mar = c(0.05, 0.2, 1.65, 0.2), cex = 0.9)
   breaks <- c(-Inf, 0, 1, 2, 3, 4, Inf)
@@ -68,6 +78,21 @@ draw_growth <- function(path) {
          fill = colors, border = "grey45", legend = c("< 0", "[0, 1)", "[1, 2)", "[2, 3)", "[3, 4)", "4 or more"))
 }
 
-dir.create(figure_dir, recursive = TRUE, showWarnings = FALSE)
-draw_network(file.path(figure_dir, "state-weights-map.eps"))
-draw_growth(file.path(figure_dir, "state-growth-maps.eps"))
+# 参数与执行。EPS 导出与交互预览分别控制。
+figure_dir <- project_dir  # 默认保存到当前绘图脚本所在目录。
+save_plot <- FALSE  # 需要导出 EPS 时改为 TRUE。
+show_plot <- interactive()
+
+if (save_plot) {
+  dir.create(figure_dir, recursive = TRUE, showWarnings = FALSE)
+  network_eps <- file.path(figure_dir, "Fig-4-state-weights-map.eps")
+  save_map_eps(network_eps, 8.4, 3.15, draw_network)
+  message("EPS 已保存到 ", normalizePath(network_eps, mustWork = TRUE))
+  growth_eps <- file.path(figure_dir, "Fig-5-state-growth-maps.eps")
+  save_map_eps(growth_eps, 9.2, 2.95, draw_growth)
+  message("EPS 已保存到 ", normalizePath(growth_eps, mustWork = TRUE))
+}
+if (show_plot) {
+  draw_network()
+  draw_growth()
+}

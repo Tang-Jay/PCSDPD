@@ -1,8 +1,4 @@
-queen <- function(n) {
-  grid <- expand.grid(row=seq_len(sqrt(n)), col=seq_len(sqrt(n)))
-  w <- as.matrix(dist(grid, method="maximum")) == 1
-  w/rowSums(w)
-}
+# 美国各州产出增长模型。图 6 和表 6–7 在内存中共用以下拟合与得分函数。
 
 # Rows are stacked by time, then region. W is row standardized.
 spatial_filter <- function(W, lambda) {
@@ -58,4 +54,46 @@ test_scores <- function(omega, ranks) {
   d <- ncol(omega)
   axis <- eigen(crossprod(omega)/nrow(omega), symmetric=TRUE)$vectors
   vapply(ranks, function(s) el_stat(if (s == d) omega else omega %*% axis[,seq_len(s),drop=FALSE]), numeric(1))
+}
+
+fit_state_panel <- function(data_dir) {
+  load(file.path(data_dir, "Produc.rda"))
+  load(file.path(data_dir, "usaww.rda"))
+  states <- rownames(usaww)
+  stopifnot(identical(states,colnames(usaww)),setequal(states,as.character(Produc$state)),
+            !anyDuplicated(Produc[c("state","year")]),all(diag(usaww)==0),
+            max(abs(rowSums(usaww)-1))<1e-12)
+  years <- 1978:1986
+  keys <- as.vector(outer(states,years,paste))
+  order_id <- match(keys,paste(Produc$state,Produc$year))
+  stopifnot(!anyNA(order_id))
+  pct <- function(field) {
+    level <- matrix(Produc[[field]][order_id],length(states))
+    stopifnot(all(is.finite(level)),all(level>0))
+    100*(log(level[,-1])-log(level[,-ncol(level)]))
+  }
+  growth <- pct("gsp")
+  response <- growth[,-1]
+  lagged <- growth[,-ncol(growth)]
+  design <- cbind(private=as.vector(pct("pc")[,-1]),employment=as.vector(pct("emp")[,-1]),constant=1)
+  n <- nrow(response); T <- ncol(response); N <- n*T
+  fit_at <- function(lambda) {
+    B <- diag(n)-lambda*usaww
+    xf <- matrix(B %*% matrix(design,n),N)
+    ols <- lm.fit(cbind(xf,as.vector(B %*% lagged)),as.vector(B %*% response))
+    variance <- mean(ols$residuals^2)
+    list(coef=unname(ols$coefficients), variance=variance,
+         objective=N/2*log(variance)-T*as.numeric(determinant(B,logarithm=TRUE)$modulus))
+  }
+  lambda <- optimize(function(l) fit_at(l)$objective,c(-.98,.98),tol=1e-10)$minimum
+  fit <- fit_at(lambda)
+  rho <- fit$coef[4]
+  stopifnot(abs(rho)<1, abs(lambda)<.9799)
+  theta <- c(fit$coef[1:3],rho,fit$variance,lambda)
+  names(theta) <- c("private","employment","constant","rho","variance","lambda")
+  score_at <- function(par, spatial = spatial_filter(usaww, par[6])) {
+    scores(response, lagged, design, par[1:3], par[4], par[5], spatial)
+  }
+  list(theta = theta, W = usaww, response = response, lagged = lagged,
+       design = design, fit_at = fit_at, score_at = score_at)
 }
