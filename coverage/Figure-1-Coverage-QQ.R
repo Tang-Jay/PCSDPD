@@ -54,7 +54,7 @@ draw_panel <- function(pts, method) {
   abline(0, 1, col = "black", lwd = 0.9)
   points(pts$reference, pts$empirical, pch = 20, cex = 0.65, col = "blue1")
   title(main = sprintf("n = %d   p = %d   q = %d", pts$n[1], pts$p[1], pts$q[1]),
-        xlab = bquote(chi[.(df)]^2 ~ "quantile"), ylab = paste(method, "quantile"))
+        xlab = bquote(chi[.(df)]^2 ~ "quantile"), ylab = if (method == "EL") "EL quantile" else expression(PCEL[1] ~ quantile))
 }
 
 draw_page <- function(sheet) {

@@ -3,80 +3,77 @@
 ```text
 .
 ├── README.md
-├── coverage/                              # Section 4.1 · Joint confidence region coverage
+├── coverage/                              # Section 4.1 · Tables 1–3 and Figure 1
 │   ├── PCSDPD-Coverage.Rproj
-│   ├── data/cell-*.csv                    # Replication statistics for 90 designs
+│   ├── data/cell-*.csv                    # 90 designs, 1,000 replications each
 │   ├── Generate-PCSDPD-Coverage-Data.R
 │   ├── Tables-1-3-Coverage.R
-│   ├── Figure-1-Coverage-QQ.R
-│   ├── model1-coverage*.csv               # Overall and distribution-specific coverage
-│   ├── model1-qq.csv                      # Empirical and reference quantiles
-│   └── Fig-1-*.eps                        # Six Q–Q sheets
-├── rejection/                             # Section 4.2 · Rejection under parameter shifts
+│   └── Figure-1-Coverage-QQ.R
+├── rejection/                             # Section 4.2 · Tables 4–5 and Figures 2–3
 │   ├── PCSDPD-Rejection.Rproj
-│   ├── data/cell-*.csv                    # Replication statistics for four Gaussian designs
+│   ├── data/cell-*.csv                    # 4 Gaussian designs, 1,000 replications each
 │   ├── Generate-PCSDPD-Rejection-Data.R
 │   ├── Tables-4-5-Rejection.R
-│   ├── Figures-2-3-Rejection.R
-│   ├── model1-rejection-*.csv             # One summary per shifted coefficient
-│   ├── Fig-2-model1-rejection-lambda.eps
-│   └── Fig-3-model1-rejection-rho.eps
-└── empirical/                             # Section 5 · Output growth in 48 US states
+│   └── Figures-2-3-Rejection.R
+└── empirical/                             # Section 5 · Tables 6–7 and Figures 4–6
     ├── PCSDPD-Empirical.Rproj
     ├── data/
-    │   ├── Produc.rda                     # State production panel
-    │   └── usaww.rda                      # Spatial weights matrix
-    ├── fit-state-panel.R                  # Model fit shared by Figure 6 and Tables 6–7
+    │   ├── Produc.rda                     # US state production panel
+    │   └── usaww.rda                      # Spatial weights for the 48 contiguous states
+    ├── fit-state-panel.R                  # Shared estimating equations and model fits
+    ├── Tables-6-7-Estimates-and-Slices.R
     ├── Figures-4-5-State-Maps.R
     ├── Figure-6-Fit-and-Slices.R
-    ├── Tables-6-7-Estimates-and-Slices.R
-    ├── Fig-4-state-weights-map.eps
-    ├── Fig-5-state-growth-maps.eps
-    └── Fig-6-empirical-slices.eps
+    └── Score-Scree.R                      # Optional check of the reported variance shares
 ```
 
-The EPS files and the summary CSVs outside `data/` in the tree are generated outputs.
+The repository includes the data needed to reproduce all seven tables and six figures. The manuscript reports computations in R 4.2.0. Figures 4–5 also require the R packages `sf` and `spData`, which can be installed with `install.packages(c("sf", "spData"))`.
 
-## Reproduce the figures and tables
+Run the commands below from the repository root. To preview a figure, open its section’s RStudio project and source the figure script. To export EPS files, set `save_plot <- TRUE` near the end of that script before running it. With the default figure paths shown below, EPS files are saved beside the script.
 
-The bundled data are sufficient to reproduce Figures 1–6 and Tables 1–7. Run the commands below from the directory containing this README. For interactive use, open the corresponding `.Rproj` in RStudio and click **Source** on a figure script. The default setting, `save_plot <- FALSE`, previews figures in the RStudio Plots pane. To export EPS files in RStudio or with the commands below, set `save_plot <- TRUE` near the end of the relevant figure script. It saves the files beside the script and prints their paths.
-
-### Coverage and rejection experiments
+## Coverage of confidence regions
 
 ```sh
-Rscript coverage/Tables-1-3-Coverage.R coverage/data output/coverage
+Rscript coverage/Tables-1-3-Coverage.R coverage/data coverage
 Rscript coverage/Figure-1-Coverage-QQ.R
+```
+
+Tables 1–3 compare standard empirical likelihood (EL) with PCEL at ranks one through four under normal, heavy-tailed and skewed innovations. The table command prints the results, writes the coverage summaries to `coverage/model1-coverage*.csv` and exports LaTeX rows to `coverage/tables/`. The figure script reads the replications directly and writes `coverage/model1-qq.csv`. With EPS export enabled, it produces six Q–Q sheets. Figure 1 in the manuscript uses `Fig-1-normal-rho0.2-lambda-0.1.eps`.
+
+## Rejection under parameter shifts
+
+```sh
 Rscript rejection/Tables-4-5-Rejection.R rejection/data rejection
 Rscript rejection/Figures-2-3-Rejection.R
 ```
 
-Tables 1–3 compare the coverage of standard empirical likelihood (EL) and principal component empirical likelihood (PCEL) under Gaussian, heavy-tailed and skewed innovations. Figure 1 compares empirical and chi-squared quantiles. When EPS export is enabled, the script saves one sheet per innovation distribution and parameter pair. The manuscript uses `coverage/Fig-1-normal-rho0.2-lambda-0.1.eps`.
+Table 4 and Figure 2 vary the spatial error coefficient (λ) with the temporal coefficient (ρ) fixed. Table 5 and Figure 3 vary ρ with λ fixed. The zero shift gives each method’s rejection rate at the true parameter vector. Run the table script first. It writes the two `model1-rejection-*.csv` files that the figure script reads from `rejection/`, and exports LaTeX rows to `rejection/tables/`.
 
-Tables 4–5 and Figures 2–3 report rejection rates as the candidate spatial coefficient (λ) or temporal coefficient (ρ) moves away from its true value, with the other coefficient held fixed. The plotting script reads the two summary CSVs in `rejection/`. Run the Tables 4–5 command first to create those CSVs from the bundled replications.
+The input and output directory arguments in both simulation table commands allow them to run in a standalone clone. Running a simulation table script without arguments instead updates marked rows in the accompanying manuscript and requires its TeX source.
 
-The table commands above export summary CSVs to the specified output directory and LaTeX rows to its `tables/` subdirectory. Running either simulation table script **without arguments** updates the marked table rows in the accompanying `PCSDPD.tex` and requires that manuscript to be present.
-
-### US state production panel
+## US state output growth
 
 ```sh
+Rscript empirical/Tables-6-7-Estimates-and-Slices.R
 Rscript empirical/Figures-4-5-State-Maps.R
 Rscript empirical/Figure-6-Fit-and-Slices.R
-Rscript empirical/Tables-6-7-Estimates-and-Slices.R
 ```
 
-Figures 4–5 use the R packages `sf` and `spData`. Install them once with `install.packages(c("sf", "spData"))`. Figure 4 shows state boundaries and spatial connections. Figure 5 maps growth in output, capital and employment.
+The analysis covers annual growth in the 48 contiguous US states over 1980–1986, with 1979 growth as the initial observation. Figure 4 shows state boundaries and the spatial weights network. Figure 5 maps growth in output, private capital and employment. The bundled inputs come from the [Produc panel in plm](https://github.com/cran/plm/blob/master/data/Produc.rda) and the [usaww weights in splm](https://github.com/cran/splm/blob/master/data/usaww.rda).
 
-The analysis fits annual growth over 1980–1986, using growth in 1979 as the initial observation. Figure 6 shows the accepted combinations of ρ and λ with the other parameters fixed at their fitted values. The table script prints parameter estimates (Table 6) and empirical log likelihood ratios (Table 7) in the console. Sourcing it in RStudio also makes the numeric objects `table6` and `table7` available. Data sources are the [Produc panel from plm](https://github.com/cran/plm/blob/master/data/Produc.rda) and the [usaww weights from splm](https://github.com/cran/splm/blob/master/data/usaww.rda).
+Table 6 reports the six parameter estimates for EL and for PCEL at ranks one, two and four. Table 7 and Figure 6 use **each method’s own unrounded Table 6 estimates** for the intercept, both regression slopes and innovation variance.
 
-To refresh the manuscript figures, copy the six cited EPS files from the three analysis directories to the manuscript’s `figures/` directory. Building the accompanying manuscript with XeLaTeX requires Ghostscript for EPS inclusion.
+- **Table 7** tests three candidate pairs: (ρ̂, 0), (0, λ̂) and (0, 0). Each hat refers to the estimate for the method in that column. The table script prints both tables in the console.
+- **Figure 6** varies ρ and λ together on a grid. Blue cells mark candidate pairs retained at the nominal 5% level. Each black cross marks the estimate for that panel’s method.
+- **Variance shares** can be reproduced separately with `Rscript empirical/Score-Scree.R`. At each PCEL fit, the script calculates the ordered eigenvalue shares of the uncentered score second-moment matrix. It prints the individual and cumulative shares, including those reported in the empirical section.
 
-## Regenerate the simulation data
+## Regenerate the simulation samples
 
-Each `cell-*.csv` contains the results of 1,000 replications for one design. Both generators use the seed `5126000 + i`, where `i` is the design index used in the filename. To regenerate the data in separate directories, run either command below. The arguments are the number of replications, the number of workers and the destination directory.
+Each `cell-*.csv` stores one design. Both generators use the seed `5126000 + i`, where `i` is the design index in the filename. The three arguments specify the number of replications, the number of workers and the output directory.
 
 ```sh
 Rscript coverage/Generate-PCSDPD-Coverage-Data.R 1000 1 output/raw-coverage
 Rscript rejection/Generate-PCSDPD-Rejection-Data.R 1000 1 output/raw-rejection
 ```
 
-To summarize a new run, pass its destination directory as the first argument to the corresponding table script. If you changed the replication count, pass the new count as the third argument, after the output directory.
+To summarize regenerated samples, pass the new input directory to the corresponding table command. If you change the replication count, pass that count as the third argument after the input and output directories.

@@ -82,18 +82,61 @@ fit_state_panel <- function(data_dir) {
     xf <- matrix(B %*% matrix(design,n),N)
     ols <- lm.fit(cbind(xf,as.vector(B %*% lagged)),as.vector(B %*% response))
     variance <- mean(ols$residuals^2)
-    list(coef=unname(ols$coefficients), variance=variance,
-         objective=N/2*log(variance)-T*as.numeric(determinant(B,logarithm=TRUE)$modulus))
+    list(coef = unname(ols$coefficients), variance = variance)
   }
-  lambda <- optimize(function(l) fit_at(l)$objective,c(-.98,.98),tol=1e-10)$minimum
-  fit <- fit_at(lambda)
-  rho <- fit$coef[4]
-  stopifnot(abs(rho)<1, abs(lambda)<.9799)
-  theta <- c(fit$coef[1:3],rho,fit$variance,lambda)
-  names(theta) <- c("private","employment","constant","rho","variance","lambda")
   score_at <- function(par, spatial = spatial_filter(usaww, par[6])) {
     scores(response, lagged, design, par[1:3], par[4], par[5], spatial)
   }
+  # Solve the last EL equation after profiling out the other five parameters.
+  mean_spatial_score <- function(lambda) {
+    fit <- fit_at(lambda)
+    mean(score_at(c(fit$coef, fit$variance, lambda))[, "space"])
+  }
+  lambda <- uniroot(mean_spatial_score, c(-.98, .98), tol = 1e-13)$root
+  fit <- fit_at(lambda)
+  theta <- setNames(c(fit$coef, fit$variance, lambda),
+                    c("private", "employment", "constant", "rho", "variance", "lambda"))
+  stopifnot(abs(theta["rho"]) < 1, max(abs(colMeans(score_at(theta)))) < 1e-9)
   list(theta = theta, W = usaww, response = response, lagged = lagged,
        design = design, fit_at = fit_at, score_at = score_at)
+}
+
+fit_methods <- function(panel) {
+  theta <- panel$theta
+  el_omega <- panel$score_at(theta)
+  # 按秩分别最小化投影 EL 统计量，每次求值均使用当前候选参数（含方差）。
+  pcel_stat <- function(par, rank) {
+    omega <- panel$score_at(par)
+    value <- test_scores(omega, rank)
+    if (is.finite(value)) value else Inf
+  }
+
+  # 共同起点为无空间误差模型的滤后回归解，含两个依赖系数的搜索区间均在 (-1,1) 内。
+  initial_fit <- panel$fit_at(0)
+  initial <- setNames(c(initial_fit$coef, initial_fit$variance, 0), names(theta))
+  lower <- c(rep(-Inf, 3), -.98, 1e-8, -.98)
+  upper <- c(rep(Inf, 3), .98, Inf, .98)
+  el_ratio <- el_stat(el_omega)
+  stopifnot(max(abs(colMeans(el_omega))) < 1e-9, abs(el_ratio) < 1e-8)
+  el_estimates <- data.frame(method = "EL", rank = ncol(el_omega), statistic = el_ratio,
+                             as.list(theta))
+  for (rank in c(1, 2, 4)) {
+    optimum <- nlminb(initial, pcel_stat, rank = rank, lower = lower, upper = upper,
+                      control = list(abs.tol = 1e-9, rel.tol = 1e-12))
+    statistic <- pcel_stat(optimum$par, rank)
+    if (optimum$convergence != 0 || !is.finite(statistic) || abs(statistic) >= 1e-8) {
+      stop("PCEL rank ", rank, ": ", optimum$message, ", statistic = ", statistic)
+    }
+    el_estimates <- rbind(el_estimates,
+                          data.frame(method = paste0("PCEL", rank), rank = rank,
+                                     statistic = statistic, as.list(optimum$par)))
+  }
+  el_estimates
+}
+
+# 提取表 6 对应行的未舍入参数，保持面板得分所用的分量顺序。
+method_parameters <- function(fits, rank, panel) {
+  row <- fits[fits$rank == rank, names(panel$theta), drop = FALSE]
+  stopifnot(nrow(row) == 1L)
+  unlist(row, use.names = TRUE)
 }
